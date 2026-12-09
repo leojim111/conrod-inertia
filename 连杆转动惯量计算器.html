@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<!--
+  连杆转动惯量计算器 · Connecting Rod Moment of Inertia Calculator
+  工程力学实验「连杆质心与转动惯量的测定」
+  单文件 HTML，原生 JS，无外部依赖；所有计算在浏览器本地完成，不上传任何数据。
+  License: MIT
+  公式依据：三线扭摆 (3.1)–(3.3)、平行轴定理 (3.4)、复摆 (3.5)
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light" />
+<meta name="description" content="连杆质心与转动惯量计算器：称重法、三线扭摆法、复摆法，自动给出理论值对比与相对偏差。单文件 HTML，离线可用。" />
+<title>连杆转动惯量计算器</title>
+<style>
+  :root{
+    --bg:#f3f4f6; --card:#ffffff; --line:#e4e7eb; --ink:#181b1f; --muted:#6b7280;
+    --accent:#1d4ed8; --accent-weak:#eef2ff;
+    --good:#0b7a63; --mid:#b45309; --bad:#b91c1c;
+    --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:0 20px 40px}
+
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    padding:26px 0 16px;border-bottom:1px solid var(--line);margin-bottom:20px}
+  .brand{display:flex;flex-direction:column;gap:3px}
+  .h1{font-size:22px;font-weight:700;letter-spacing:.2px}
+  .sub{font-size:12.5px;color:var(--muted)}
+  .acts{display:flex;gap:8px}
+  .btn{height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:#fff;
+    font:inherit;font-size:13px;color:var(--ink);cursor:pointer;transition:.15s}
+  .btn:hover{border-color:#c9ced6;background:#fafbfc}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#1a45c2;border-color:#1a45c2}
+
+  .layout{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);gap:18px;align-items:start}
+  @media (max-width:980px){.layout{grid-template-columns:1fr}}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 16px 16px;
+    margin-bottom:14px;box-shadow:0 1px 2px rgba(16,24,40,.03)}
+  .chead{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  .cnum{width:22px;height:22px;border-radius:7px;background:var(--accent-weak);color:var(--accent);
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:0 0 auto}
+  .ctitle{font-size:14.5px;font-weight:650}
+  .chint{margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  .tblwrap{overflow-x:auto}
+  table.dat{width:100%;border-collapse:collapse;min-width:420px}
+  .dat th{font-size:11px;font-weight:600;color:#8a9099;text-align:center;padding:0 5px 7px;
+    border-bottom:1px solid var(--line)}
+  .dat th:first-child{text-align:left;padding-left:2px}
+  .dat td{padding:4px 3px;border-bottom:1px solid #f4f6f8;text-align:center}
+  .dat tr:last-child td{border-bottom:0}
+  .dat td:first-child{text-align:left;font-size:12.5px;color:#3c4249;white-space:nowrap;padding-left:2px}
+  .dat input{width:100%;min-width:62px;height:31px;border:1px solid #dcdfe4;border-radius:7px;
+    background:#fbfbfc;font:inherit;font-size:13px;text-align:right;padding:0 7px;outline:none;
+    font-variant-numeric:tabular-nums;transition:.15s}
+  .dat input:focus{border-color:var(--accent);background:#fff;box-shadow:0 0 0 3px rgba(29,78,216,.10)}
+  .dat .avg{font-family:var(--mono);font-size:12.5px;color:#6b7280;font-variant-numeric:tabular-nums}
+  .fnote{display:flex;flex-direction:column;gap:1px;margin-top:10px;padding-top:9px;border-top:1px dashed #eef0f2}
+  .fnote span{font-family:var(--mono);font-size:11.5px;color:#8a9099;line-height:1.75}
+
+  .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:12px}
+  .fld{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .flabel{display:flex;align-items:baseline;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .fbox{position:relative;display:block}
+  .fbox input{width:100%;height:36px;padding:0 38px 0 10px;border:1px solid #dcdfe4;border-radius:9px;
+    background:#fbfbfc;font:inherit;font-size:14.5px;font-variant-numeric:tabular-nums;color:inherit;
+    outline:none;transition:.15s}
+  .fbox input::placeholder{color:#c1c6cf}
+  .fbox input:focus{border-color:var(--accent);background:#fff;box-shadow:0 0 0 3px rgba(29,78,216,.10)}
+  .unit{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11.5px;color:#9aa1aa;pointer-events:none}
+  input[type=number]::-webkit-outer-spin-button,
+  input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  input[type=number]{appearance:textfield;-moz-appearance:textfield}
+
+  .rgrid{display:flex;flex-direction:column}
+  .rrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+    padding:8px 0;border-bottom:1px dashed #eef0f2}
+  .rrow:last-child{border-bottom:0}
+  .rlabel{font-size:13px;color:var(--muted)}
+  .rval{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+  .rnum{font-family:var(--mono);font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+  .rnum.sm{font-size:15px;font-weight:600}
+  .runit{font-size:11px;color:#9aa1aa}
+
+  .kv{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
+  @media (max-width:520px){.kv{grid-template-columns:1fr}}
+  .it{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed #f0f2f4}
+  .k{font-size:12.5px;color:var(--muted)}
+  .v{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums}
+
+  .tcap{display:flex;justify-content:space-between;font-size:11.5px;color:#9aa1aa;margin-bottom:6px}
+  table.cmp{width:100%;border-collapse:collapse}
+  .cmp th{font-size:11px;font-weight:600;color:#8a9099;text-align:right;padding:0 4px 8px;
+    border-bottom:1px solid var(--line);white-space:nowrap}
+  .cmp th:first-child{text-align:left}
+  .cmp td{padding:9px 4px;border-bottom:1px solid #f1f3f5;font-size:13px;text-align:right;white-space:nowrap}
+  .cmp td:first-child{text-align:left;white-space:normal}
+  .cmp td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12.5px}
+  .tname{display:block;font-size:13px;font-weight:600}
+  .ttag{display:block;font-size:11px;color:#9aa1aa;margin-top:1px}
+  .badge{display:inline-block;min-width:58px;text-align:center;padding:2px 7px;border-radius:999px;
+    font-size:11.5px;font-weight:600}
+  .b-good{background:#e6f4f0;color:var(--good)}
+  .b-mid{background:#fdf3e7;color:var(--mid)}
+  .b-bad{background:#fdecec;color:var(--bad)}
+  .empty{font-size:12.5px;color:#9aa1aa;padding:6px 0}
+
+  .warn{background:#fff8eb;border:1px solid #f3dfb6;color:#7a5200;border-radius:10px;
+    padding:9px 11px;font-size:12.5px;margin-top:10px}
+  .formulas{margin-top:6px;border-top:1px solid var(--line);padding-top:14px}
+  summary{cursor:pointer;font-size:13px;color:var(--accent);font-weight:600;outline:none}
+  .fbody{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:6px 28px}
+  .fline{display:flex;flex-direction:column;gap:2px;padding:6px 0}
+  .ftitle{font-size:12px;color:#8a9099}
+  .fexp{font-family:var(--mono);font-size:13px;color:#2b3138;line-height:1.75}
+  .foot{font-size:11.5px;color:#9aa1aa;margin-top:14px;line-height:1.7}
+
+  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,10px);background:#111827;color:#fff;
+    font-size:13px;padding:9px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:.2s}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  @media print{.acts{display:none}body{background:#fff}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <span class="h1">连杆转动惯量计算器</span>
+      <span class="sub">工程力学实验 · 连杆质心与转动惯量的测定　|　单文件 · 无依赖 · 数据不上传</span>
+    </div>
+    <div class="acts">
+      <button class="btn" id="btnSample" type="button">填入示例</button>
+      <button class="btn" id="btnClear" type="button">清空</button>
+      <button class="btn primary" id="btnCopy" type="button">复制结果</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- ===== 左列：原始数据 ===== -->
+    <div>
+      <div class="card">
+        <div class="chead"><span class="cnum">1</span><span class="ctitle">称重法（连杆质心）</span>
+          <span class="chint">g / mm</span></div>
+        <div class="tblwrap">
+          <table class="dat" id="tbl1">
+            <thead><tr><th><span>项目</span></th><th><span>1</span></th><th><span>2</span></th><th><span>3</span></th><th><span>平均</span></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="rrow" style="margin-top:10px">
+          <span class="rlabel">质心位置 x_c（距支点）</span>
+          <span class="rval"><span class="rnum sm" id="rXc">—</span><span class="runit">mm</span></span>
+        </div>
+        <div class="fnote"><span>x_c = m秤 · L / m　（对支点取矩）</span></div>
+      </div>
+
+      <div class="card">
+        <div class="chead"><span class="cnum">2</span><span class="ctitle">复摆法（连杆 60T）</span>
+          <span class="chint">L 取 x_c</span></div>
+        <div class="tblwrap">
+          <table class="dat" id="tbl2">
+            <thead><tr><th><span>项目</span></th><th><span>1</span></th><th><span>2</span></th><th><span>3</span></th><th><span>平均</span></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="rrow" style="margin-top:10px">
+          <span class="rlabel">摆动周期 T = 平均 / 60</span>
+          <span class="rval"><span class="rnum sm" id="rTp">—</span><span class="runit">s</span></span>
+        </div>
+        <div class="fnote">
+          <span>T = 60T 总时间 / 60</span>
+          <span>J_A = m·g·L·T² / (4π²)</span>
+          <span>Jc = J_A − m·L²　（L 取 x_c）</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="chead"><span class="cnum">3</span><span class="ctitle">三线扭摆</span>
+          <span class="chint">mm / g / s</span></div>
+        <div class="tblwrap">
+          <table class="dat" id="tbl3">
+            <thead><tr><th><span>项目</span></th><th><span>1</span></th><th><span>2</span></th><th><span>3</span></th><th><span>平均</span></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="rrow" style="margin-top:10px">
+          <span class="rlabel">摆线高度 H = √(C²−(R−r)²)</span>
+          <span class="rval"><span class="rnum sm" id="rH">—</span><span class="runit">mm</span></span>
+        </div>
+        <div class="fnote">
+          <span>r = d顶/√3，R = d底/√3，H = √(C²−(R−r)²)</span>
+          <span>J₀ = md·g·r·R·T₀² / (4π²H)</span>
+          <span>J₁ = (md+m)·g·r·R·T² / (4π²H)，Jc = J₁ − J₀</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="chead"><span class="cnum">4</span><span class="ctitle">装置常数</span>
+          <span class="chint">单值</span></div>
+        <div class="fields">
+          <label class="fld"><span class="flabel">底盘直径 D</span>
+            <span class="fbox"><input id="Dd" type="number" step="any" placeholder="190"><span class="unit">mm</span></span></label>
+          <label class="fld"><span class="flabel">底盘质量 md</span>
+            <span class="fbox"><input id="md" type="number" step="any" placeholder="1390"><span class="unit">g</span></span></label>
+          <label class="fld"><span class="flabel">重力加速度 g</span>
+            <span class="fbox"><input id="g" type="number" step="any" placeholder="9.794"><span class="unit">m/s²</span></span></label>
+        </div>
+        <div class="fnote">
+          <span>J₀理论 = ½·md·(D/2)²</span>
+          <span>Jc环理论 = ½·m·(Ro² + Ri²)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 右列：结果 ===== -->
+    <div>
+      <div class="card">
+        <div class="chead"><span class="cnum">A</span><span class="ctitle">理论与实际对比</span>
+          <span class="chint">×10⁻³ kg·m²</span></div>
+        <div id="cmpArea"><div class="empty">填入数据后自动计算</div></div>
+        <div id="noteWrap" style="display:none"><div id="noteList"></div></div>
+      </div>
+
+      <div class="card">
+        <div class="chead"><span class="cnum">B</span><span class="ctitle">连杆细项</span>
+          <span class="chint">×10⁻³ kg·m²</span></div>
+        <div class="rgrid">
+          <div class="rrow"><span class="rlabel">Jc　三线扭摆（实测）</span>
+            <span class="rval"><span class="rnum" id="rJc3">—</span><span class="runit">×10⁻³</span></span></div>
+          <div class="rrow"><span class="rlabel">Jc　复摆（理论基准）</span>
+            <span class="rval"><span class="rnum" id="rJcP">—</span><span class="runit">×10⁻³</span></span></div>
+          <div class="rrow"><span class="rlabel">J_A　复摆绕悬挂点</span>
+            <span class="rval"><span class="rnum" id="rJA">—</span><span class="runit">×10⁻³</span></span></div>
+          <div class="rrow"><span class="rlabel">J小头　三线平移 Jc + m·x_c²</span>
+            <span class="rval"><span class="rnum" id="rJs">—</span><span class="runit">×10⁻³</span></span></div>
+          <div class="rrow"><span class="rlabel">J小头 与 J_A 偏差</span>
+            <span class="rval"><span class="badge" id="rDevJs">—</span></span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="chead"><span class="cnum">C</span><span class="ctitle">三线扭摆参数</span>
+          <span class="chint">中间量</span></div>
+        <div class="kv">
+          <div class="it"><span class="k">r 顶部悬点圆半径</span><span class="v" id="rRtop">—</span></div>
+          <div class="it"><span class="k">R 底部悬点圆半径</span><span class="v" id="rRbot">—</span></div>
+          <div class="it"><span class="k">H 摆线高度</span><span class="v" id="rH2">—</span></div>
+          <div class="it"><span class="k">T₀ 空盘周期</span><span class="v" id="rT0">—</span></div>
+          <div class="it"><span class="k">T环 盘＋环周期</span><span class="v" id="rTr">—</span></div>
+          <div class="it"><span class="k">T杆 盘＋杆周期</span><span class="v" id="rTl">—</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="chead"><span class="cnum">D</span><span class="ctitle">平行轴换算</span>
+          <span class="chint">Jp = Jc + m·d²</span></div>
+        <div class="fields">
+          <label class="fld"><span class="flabel">质心轴—目标轴距离 d</span>
+            <span class="fbox"><input id="dpar" type="number" step="any" placeholder="默认 x_c"><span class="unit">mm</span></span></label>
+        </div>
+        <div class="rrow" style="margin-top:12px"><span class="rlabel">Jp　绕平行轴（用三线 Jc）</span>
+          <span class="rval"><span class="rnum" id="rJp">—</span><span class="runit">×10⁻³ kg·m²</span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 公式与推导 ===== -->
+  <details class="formulas">
+    <summary>公式、推导与口径说明</summary>
+    <div class="fbody">
+      <div class="fline"><span class="ftitle">① 称重法：质心位置</span>
+        <span class="fexp">m·g·x_c = m秤·g·L　→　x_c = m秤·L / m</span></div>
+      <div class="fline"><span class="ftitle">② 悬点圆半径（等边三角形外接圆）</span>
+        <span class="fexp">r = d顶 / √3，R = d底 / √3</span></div>
+      <div class="fline"><span class="ftitle">③ 摆线高度</span>
+        <span class="fexp">C² = H² + (R − r)²　→　H = √(C² − (R−r)²)</span></div>
+      <div class="fline"><span class="ftitle">④ 三线扭摆：空盘（3.1）</span>
+        <span class="fexp">J₀ = md·g·r·R·T₀² / (4π²H)</span></div>
+      <div class="fline"><span class="ftitle">⑤ 加载后（3.2）</span>
+        <span class="fexp">J₁ = (md + m)·g·r·R·T² / (4π²H)</span></div>
+      <div class="fline"><span class="ftitle">⑥ 被测件扣除本底（3.3）</span>
+        <span class="fexp">Jc = J₁ − J₀</span></div>
+      <div class="fline"><span class="ftitle">⑦ 复摆（3.5）</span>
+        <span class="fexp">J_A = m·g·L·T² / (4π²)　→　Jc = J_A − m·L²</span></div>
+      <div class="fline"><span class="ftitle">⑧ 平行轴定理（3.4）</span>
+        <span class="fexp">Jp = Jc + m·d²</span></div>
+      <div class="fline"><span class="ftitle">⑨ 理论值</span>
+        <span class="fexp">圆盘 ½·md·(D/2)²；圆环 ½·m·(Ro² + Ri²)</span></div>
+      <div class="fline"><span class="ftitle">⑩ 相对偏差</span>
+        <span class="fexp">δ = (实测 − 理论) / 理论 × 100%</span></div>
+    </div>
+
+    <div class="fbody" style="margin-top:4px">
+      <div class="fline"><span class="ftitle">三线摆公式的来历（能量法）</span>
+        <span class="fexp">圆盘升高 h ≈ R·r·θ₀²/(2H)，过平衡位置 ω₀ = 2πθ₀/T<br />½J₀ω₀² = mgh　→　J₀ = m·g·R·r·T²/(4π²H)</span></div>
+      <div class="fline"><span class="ftitle">复摆公式的来历（小角度）</span>
+        <span class="fexp">J_A·θ̈ = −m·g·L·sinθ ≈ −m·g·L·θ<br />T = 2π√(J_A/(m·g·L))　→　J_A = m·g·L·T²/(4π²)</span></div>
+      <div class="fline"><span class="ftitle">适用条件</span>
+        <span class="fexp">三线摆：摆角 &lt; 5°、三线等长、连杆质心与盘心轴重合<br />复摆：摆角很小，L 为悬挂点到质心的距离</span></div>
+    </div>
+    <p class="foot">
+      连杆的“理论值”取复摆法结果（复摆法精度较高，与实验报告口径一致）；底盘、圆环以几何公式为理论值。
+      周期由 30T / 60T 总时间除以相应次数得到；页面按 g、mm、s 输入，统一换算为 kg·m²。
+    </p>
+  </details>
+
+  <p class="foot">数据格式对应实验记录表：每组可填 3 次，自动取平均；未填满 3 次时按已填项平均。</p>
+  <p class="foot">MIT License · 单文件 HTML，无外部依赖，数据只在本机浏览器计算、不上传，可自由修改与再发布。</p>
+</div>
+
+<div class="toast" id="toast">已复制</div>
+
+<script>
+(function(){
+  var P2 = Math.PI * 2;
+
+  /* 表格配置：key 对应输入 id 前缀（key1..key3） */
+  var CONF = {
+    tbl1: [
+      { k:'m',     l:'连杆质量 m',        u:'g',  d:2 },
+      { k:'Lr',    l:'连杆杆距 L',        u:'mm', d:2 },
+      { k:'ms',    l:'支点侧测量质量 m秤', u:'g',  d:2 }
+    ],
+    tbl2: [
+      { k:'T60',   l:'60T 总时间',      u:'s',  d:4 }
+    ],
+    tbl3: [
+      { k:'dTop',  l:'顶部圆盘中心间距',  u:'mm', d:2 },
+      { k:'dBot',  l:'底部圆盘中心间距',  u:'mm', d:2 },
+      { k:'Lc',    l:'悬线长度',        u:'mm', d:1 },
+      { k:'T30d',  l:'底盘 30T',        u:'s',  d:4 },
+      { k:'mRing', l:'圆环质量',        u:'g',  d:2 },
+      { k:'dIn',   l:'圆环内径',        u:'mm', d:2 },
+      { k:'dOut',  l:'圆环外径',        u:'mm', d:2 },
+      { k:'T30r',  l:'盘＋环 30T',      u:'s',  d:4 },
+      { k:'T30l',  l:'盘＋杆 30T',      u:'s',  d:4 }
+    ]
+  };
+
+  var ALL = [];
+  function rowsOf(cfg){ return cfg; }
+
+  function buildTable(tblId, rows){
+    var tb = document.querySelector('#' + tblId + ' tbody');
+    var html = '';
+    rows.forEach(function(r){
+      ALL.push(r);
+      html += '<tr><td><span>' + r.l + ' / ' + r.u + '</span></td>';
+      for (var i = 1; i <= 3; i++) {
+        html += '<td><input id="' + r.k + i + '" type="number" step="any" inputmode="decimal" /></td>';
+      }
+      html += '<td><span class="avg" id="' + r.k + 'Avg">—</span></td></tr>';
+    });
+    tb.innerHTML = html;
+  }
+
+  buildTable('tbl1', CONF.tbl1);
+  buildTable('tbl2', CONF.tbl2);
+  buildTable('tbl3', CONF.tbl3);
+
+  function el(id){ return document.getElementById(id); }
+  function num(id){
+    var e = el(id); if (!e) return NaN;
+    var s = (e.value || '').trim(); if (!s) return NaN;
+    var v = Number(s);
+    return isFinite(v) ? v : NaN;
+  }
+  function fin(v){ return typeof v === 'number' && isFinite(v); }
+  function avg(k){
+    var a = [];
+    for (var i = 1; i <= 3; i++) { var v = num(k + i); if (fin(v)) a.push(v); }
+    if (!a.length) return NaN;
+    var s = 0; for (var j = 0; j < a.length; j++) s += a[j];
+    return s / a.length;
+  }
+  function setText(id, txt){ var e = el(id); if (e) e.textContent = txt; }
+  function f4(v){ return fin(v) ? (v * 1000).toFixed(4) : '—'; }
+  function fd(v){ return fin(v) ? (v >= 0 ? '+' : '') + v.toFixed(2) + '%' : '—'; }
+  function devOf(a, b){
+    if (!fin(a) || !fin(b) || b === 0) return NaN;
+    return (a - b) / b * 100;
+  }
+  function badgeDev(d){
+    if (!fin(d)) return '<span class="badge">—</span>';
+    var ad = Math.abs(d);
+    var cls = ad < 3 ? 'b-good' : (ad < 8 ? 'b-mid' : 'b-bad');
+    return '<span class="badge ' + cls + '">' + fd(d) + '</span>';
+  }
+  function Jtw(massKg, T, g, r, R, H){
+    if (![massKg, T, g, r, R, H].every(fin)) return NaN;
+    return massKg * g * r * R * T * T / (4 * Math.PI * Math.PI * H);
+  }
+
+  var last = {};
+
+  function update(){
+    /* 平均值显示 */
+    ALL.forEach(function(r){
+      var a = avg(r.k);
+      setText(r.k + 'Avg', fin(a) ? a.toFixed(r.d) : '—');
+    });
+
+    var g = num('g'); if (!fin(g)) g = 9.794;
+    var m = avg('m'), Lb = avg('Lr'), msc = avg('ms');
+    var xcmm = (fin(m) && fin(Lb) && fin(msc) && m > 0) ? msc / m * Lb : NaN;
+
+    var md = num('md') / 1000;
+    var Dd = num('Dd');
+    var mRing = avg('mRing') / 1000;
+    var mRod = m / 1000;
+
+    var top = avg('dTop'), bot = avg('dBot'), C = avg('Lc');
+    var rmm = fin(top) ? top / Math.sqrt(3) : NaN;
+    var Rmm = fin(bot) ? bot / Math.sqrt(3) : NaN;
+    var Hmm = NaN;
+    if (fin(C) && fin(rmm) && fin(Rmm)) {
+      var h2 = C * C - (Rmm - rmm) * (Rmm - rmm);
+      if (h2 > 0) Hmm = Math.sqrt(h2);
+    }
+    var r = rmm / 1000, R = Rmm / 1000, H = Hmm / 1000;
+
+    var T0 = avg('T30d') / 30, Tr = avg('T30r') / 30, Tl = avg('T30l') / 30;
+    var Tp = avg('T60') / 60;
+
+    /* 底盘 */
+    var J0 = Jtw(md, T0, g, r, R, H);
+    var J0t = (fin(md) && fin(Dd)) ? 0.5 * md * Math.pow(Dd / 2000, 2) : NaN;
+
+    /* 圆环 */
+    var J1r = Jtw(md + mRing, Tr, g, r, R, H);
+    var JcR = (fin(J1r) && fin(J0)) ? J1r - J0 : NaN;
+    var JcRt = (fin(mRing) && fin(avg('dOut')) && fin(avg('dIn')))
+      ? 0.5 * mRing * (Math.pow(avg('dOut') / 2000, 2) + Math.pow(avg('dIn') / 2000, 2)) : NaN;
+
+    /* 连杆：三线 */
+    var J1l = Jtw(md + mRod, Tl, g, r, R, H);
+    var Jc3 = (fin(J1l) && fin(J0)) ? J1l - J0 : NaN;
+
+    /* 连杆：复摆 */
+    var xc = xcmm / 1000;
+    var JA = (fin(mRod) && fin(xc) && fin(Tp)) ? mRod * g * xc * Tp * Tp / (4 * Math.PI * Math.PI) : NaN;
+    var JcP = (fin(JA) && fin(mRod) && fin(xc)) ? JA - mRod * xc * xc : NaN;
+    var Js = (fin(Jc3) && fin(mRod) && fin(xc)) ? Jc3 + mRod * xc * xc : NaN;
+    var devJs = devOf(Js, JA);
+
+    /* 平行轴 */
+    var dp = num('dpar'); if (!fin(dp)) dp = xcmm;
+    var Jp = (fin(Jc3) && fin(mRod) && fin(dp)) ? Jc3 + mRod * Math.pow(dp / 1000, 2) : NaN;
+
+    /* 数值 */
+    setText('rXc', fin(xcmm) ? xcmm.toFixed(2) : '—');
+    setText('rTp', fin(Tp) ? Tp.toFixed(4) : '—');
+    setText('rH', fin(Hmm) ? Hmm.toFixed(2) : '—');
+    setText('rH2', fin(Hmm) ? Hmm.toFixed(2) + ' mm' : '—');
+    setText('rRtop', fin(rmm) ? rmm.toFixed(2) + ' mm' : '—');
+    setText('rRbot', fin(Rmm) ? Rmm.toFixed(2) + ' mm' : '—');
+    setText('rT0', fin(T0) ? T0.toFixed(4) + ' s' : '—');
+    setText('rTr', fin(Tr) ? Tr.toFixed(4) + ' s' : '—');
+    setText('rTl', fin(Tl) ? Tl.toFixed(4) + ' s' : '—');
+    setText('rJc3', f4(Jc3));
+    setText('rJcP', f4(JcP));
+    setText('rJA', f4(JA));
+    setText('rJs', f4(Js));
+    setText('rJp', f4(Jp));
+    var eJs = el('rDevJs');
+    if (eJs) {
+      eJs.textContent = fd(devJs);
+      eJs.className = 'badge ' + (!fin(devJs) ? '' : (Math.abs(devJs) < 3 ? 'b-good' : (Math.abs(devJs) < 8 ? 'b-mid' : 'b-bad')));
+    }
+
+    /* 对比表 */
+    var d0 = devOf(J0, J0t), dR = devOf(JcR, JcRt), dL = devOf(Jc3, JcP);
+    var html = '';
+    if (fin(J0) || fin(JcR) || fin(Jc3)) {
+      html += '<div class="tcap"><span>部件</span><span>偏差 =（实测−理论）/ 理论</span></div>';
+      html += '<table class="cmp"><thead><tr><th><span>项目</span></th><th><span>实测</span></th><th><span>理论</span></th><th><span>偏差</span></th></tr></thead><tbody>';
+      html += '<tr><td><span class="tname">底盘 J₀</span><span class="ttag">理论 ½·md·(D/2)²</span></td>'
+            + '<td class="num"><span>' + f4(J0) + '</span></td><td class="num"><span>' + f4(J0t) + '</span></td>'
+            + '<td class="num">' + badgeDev(d0) + '</td></tr>';
+      html += '<tr><td><span class="tname">圆环 Jc</span><span class="ttag">理论 ½·m·(Ro²+Ri²)</span></td>'
+            + '<td class="num"><span>' + f4(JcR) + '</span></td><td class="num"><span>' + f4(JcRt) + '</span></td>'
+            + '<td class="num">' + badgeDev(dR) + '</td></tr>';
+      html += '<tr><td><span class="tname">连杆 Jc</span><span class="ttag">理论取复摆法</span></td>'
+            + '<td class="num"><span>' + f4(Jc3) + '</span></td><td class="num"><span>' + f4(JcP) + '</span></td>'
+            + '<td class="num">' + badgeDev(dL) + '</td></tr>';
+      html += '</tbody></table>';
+    } else {
+      html = '<div class="empty">填入数据后自动计算</div>';
+    }
+    el('cmpArea').innerHTML = html;
+
+    /* 提示 */
+    var notes = [];
+    if (fin(C) && fin(rmm) && fin(Rmm) && C * C - Math.pow(Rmm - rmm, 2) <= 0) notes.push('悬线长度不足以构成摆线高度，请检查 C 与两圆间距。');
+    if (fin(J0) && J0 <= 0) notes.push('J₀ ≤ 0：检查底盘质量、周期与几何量。');
+    if (fin(JcR) && JcR <= 0) notes.push('圆环 Jc ≤ 0：加载后周期或总质量有误。');
+    if (fin(Jc3) && Jc3 <= 0) notes.push('连杆三线 Jc ≤ 0：盘＋杆周期或质量有误。');
+    if (fin(JcP) && JcP <= 0) notes.push('复摆 Jc ≤ 0：60T 时间偏小或 L 过大。');
+    if (fin(dL) && Math.abs(dL) > 15) notes.push('三线与复摆偏差超过 15%，重点复核质心对中与摆角。');
+    el('noteList').innerHTML = notes.map(function(n){ return '<div class="warn"><span>' + n + '</span></div>'; }).join('');
+    el('noteWrap').style.display = notes.length ? 'block' : 'none';
+
+    last = { J0:J0, J0t:J0t, JcR:JcR, JcRt:JcRt, Jc3:Jc3, JcP:JcP, JA:JA, Js:Js,
+             xc:xcmm, d0:d0, dR:dR, dL:dL, devJs:devJs, Jp:Jp, dp:dp, T0:T0, Tr:Tr, Tl:Tl, Tp:Tp };
+  }
+
+  /* 事件 */
+  document.querySelectorAll('input').forEach(function(inp){
+    inp.addEventListener('input', update);
+  });
+
+  /* 示例数据：仅用于演示，不含任何真实测量记录 */
+  var SAMPLE = {
+    m1:'500', m2:'500', m3:'500',
+    Lr1:'128', Lr2:'128', Lr3:'128',
+    ms1:'360', ms2:'360', ms3:'360',
+    T601:'42.10', T602:'42.10', T603:'42.10',
+    dTop1:'106', dTop2:'106', dTop3:'106',
+    dBot1:'160', dBot2:'160', dBot3:'160',
+    Lc1:'670', Lc2:'670', Lc3:'670',
+    T30d1:'44.40', T30d2:'44.40', T30d3:'44.40',
+    mRing1:'345', mRing2:'345', mRing3:'345',
+    dIn1:'102', dIn2:'102', dIn3:'102',
+    dOut1:'139', dOut2:'139', dOut3:'139',
+    T30r1:'43.50', T30r2:'43.50', T30r3:'43.50',
+    T30l1:'42.05', T30l2:'42.05', T30l3:'42.05',
+    Dd:'190', md:'1390', g:'9.794'
+  };
+
+  function fillSample(){
+    Object.keys(SAMPLE).forEach(function(k){ if (el(k)) el(k).value = SAMPLE[k]; });
+    update();
+  }
+
+  el('btnSample').addEventListener('click', fillSample);
+  el('btnClear').addEventListener('click', function(){
+    document.querySelectorAll('input').forEach(function(i){ i.value = ''; });
+    update();
+  });
+
+  el('btnCopy').addEventListener('click', function(){
+    var L = ['连杆转动惯量（×10⁻³ kg·m²）'];
+    L.push('底盘：实测 ' + f4(last.J0) + '，理论 ' + f4(last.J0t) + '，偏差 ' + fd(last.d0));
+    L.push('圆环：Jc 实测 ' + f4(last.JcR) + '，理论 ' + f4(last.JcRt) + '，偏差 ' + fd(last.dR));
+    L.push('连杆：Jc 三线 ' + f4(last.Jc3) + '，复摆 ' + f4(last.JcP) + '，偏差 ' + fd(last.dL));
+    L.push('连杆：J_A ' + f4(last.JA) + '，J小头 ' + f4(last.Js) + '（偏差 ' + fd(last.devJs) + '）');
+    L.push('质心 x_c = ' + (fin(last.xc) ? last.xc.toFixed(2) : '—') + ' mm');
+    if (fin(last.Jp)) L.push('平行轴 d=' + last.dp + ' mm，Jp = ' + f4(last.Jp));
+    copyText(L.join('\n'));
+  });
+
+  function copyText(txt){
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function(){ toast('结果已复制'); }, function(){ fallbackCopy(txt); });
+    } else { fallbackCopy(txt); }
+  }
+  function fallbackCopy(txt){
+    var ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('结果已复制'); } catch(e) { toast('复制失败，请手动选择'); }
+    document.body.removeChild(ta);
+  }
+  var timer;
+  function toast(msg){
+    var t = el('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(timer); timer = setTimeout(function(){ t.classList.remove('show'); }, 1400);
+  }
+
+  /* 默认不填任何数据：页面打开即为空白，输入即算 */
+  update();
+})();
+</script>
+</body>
+</html>
